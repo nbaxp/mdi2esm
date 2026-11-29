@@ -81,7 +81,7 @@ const config = createConfig({
       // { type: 'app-demo', openRenderer: () => '<app-demo>\n', closeRenderer: () => '</app-demo>\n' },
       // raw:true：容器内按未解析原文处理，原文经 env.__rawContent 交给 openRenderer，
       // 适合让作者只写代码、由宿主包进 <textarea v-pre> 之类的取码容器。
-      // 作者通常用标准 ``` 围栏包住代码，prettier 能正常格式化；库取原文时自动剥掉围栏，
+      // 作者通常用标准三反引号围栏包住代码，prettier 能正常格式化；库取原文时自动剥掉围栏，
       // 裸代码写法也兼容。
       // { type: 'demo', raw: true, openRenderer: (_t,_i,_o,env) => `<app-demo><textarea v-pre>\n${env.__rawContent}\n</textarea>\n`, closeRenderer: () => '</app-demo>\n' },
     ],
