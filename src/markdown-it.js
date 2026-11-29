@@ -22,6 +22,41 @@ const md = new MarkdownIt({ html: true, linkify: true });
 // 对齐 mdoc / VitePress：只认显式协议链接，裸域名不自动成链
 md.linkify.set({ fuzzyLink: false });
 
+// 自定义元素（带连字符的标签，如 <app-playground>）不在 CommonMark 的块级 HTML 标签名单里，
+// 默认走行内规则：属性一跨行就被拆成段落，行首 `>` 还会被当成 blockquote。
+// 这里在 html_block 之前挂一条规则：行首是自定义元素且能找到配对闭合标签时，整块按原文输出，
+// 属性换行与块内空行都不再截断。标准 HTML 标签（div/p/...）仍交回内置 html_block 处理。
+const CUSTOM_BLOCK_TAG_RE = /^ {0,3}<([a-zA-Z][\w-]*-[\w-]+)\b/;
+
+function customComponentBlockRule(state, startLine, endLine, silent) {
+  const start = state.bMarks[startLine] + state.tShift[startLine];
+  const head = state.src.slice(start, state.eMarks[startLine]);
+  const match = CUSTOM_BLOCK_TAG_RE.exec(head);
+  if (!match) return false;
+  const tag = match[1];
+  const closeRe = new RegExp(`</${tag}\\s*>`);
+  let closeLine = -1;
+  for (let line = startLine; line < endLine; line += 1) {
+    const text = state.src.slice(state.bMarks[line], state.eMarks[line]);
+    if (closeRe.test(text)) {
+      closeLine = line;
+      break;
+    }
+  }
+  if (closeLine === -1) return false;
+  if (silent) return true;
+
+  const open = state.push('html_block', '', 0);
+  open.content = `${state.src.slice(state.bMarks[startLine], state.eMarks[closeLine])}\n`;
+  open.map = [startLine, closeLine + 1];
+  open.block = true;
+  state.line = closeLine + 1;
+  return true;
+}
+md.block.ruler.before('html_block', 'custom_component_block', customComponentBlockRule, {
+  alt: ['paragraph', 'reference', 'blockquote', 'list'],
+});
+
 // 移植自 mdoc：VitePress 官方纯规则（实体还原、表格可聚焦），须在插件注册前挂接
 applyRestoreEntities(md);
 applyTablePlugin(md);
@@ -723,19 +758,21 @@ export function ensureSyntaxPlugins(config) {
 // 自定义容器：名字必须在 parse 前注册，故由 renderMarkdown 在首次渲染前用当前 config 注册（幂等）
 const registeredCustomContainers = new Set();
 
-// raw 容器剥掉可选的外层围栏：作者用标准 ``` 代码块包住演示代码时，prettier 能正常
-// 格式化内部的 JS；库取围栏内原文交给宿主，裸代码写法仍然兼容。
+// raw 容器剥掉可选的外层围栏：作者用标准三反引号代码块包住演示代码时，prettier 能正常
+// 格式化内部的 JS；库取围栏内原文交给宿主，裸代码写法仍然兼容。围栏内的空行原样保留。
 function unwrapRawContent(text) {
   const lines = text.split('\n');
-  while (lines.length && !lines[0].trim()) lines.shift();
-  while (lines.length && !lines[lines.length - 1].trim()) lines.pop();
-  if (lines.length < 2) return text;
-  const first = /^\s{0,3}(`{3,}|~{3,})(.*)$/.exec(lines[0]);
+  let from = 0;
+  let to = lines.length;
+  while (from < to && !lines[from].trim()) from += 1;
+  while (to > from && !lines[to - 1].trim()) to -= 1;
+  if (to - from < 2) return text;
+  const first = /^\s{0,3}(`{3,}|~{3,})(.*)$/.exec(lines[from]);
   if (!first) return text;
   const marker = first[1];
   const closing = new RegExp(`^\\s{0,3}${marker[0]}{${marker.length},}\\s*$`);
-  if (!closing.test(lines[lines.length - 1])) return text;
-  return lines.slice(1, -1).join('\n');
+  if (!closing.test(lines[to - 1])) return text;
+  return lines.slice(from + 1, to - 1).join('\n');
 }
 
 export function ensureCustomContainers(config) {
@@ -760,7 +797,7 @@ export function ensureCustomContainers(config) {
       return `<div ${renderedAttrs}><p class="${titleClass}">${titleHtml}</p>\n`;
     };
 
-    // raw：容器内按未解析原文处理。取 token.map 覆盖的源行交给宿主 renderer（env.__rawContent），
+    // raw：容器内按未解析原文处理。取 token.map 覆盖的源行交给宿主 renderer（env.rawContent），
     // 并清空已解析出的内部 token，避免原文被转义后又重复输出一遍。
     const openRenderer = c.openRenderer ?? defaultOpen;
     md.use(container, {
@@ -769,9 +806,17 @@ export function ensureCustomContainers(config) {
       // 未传时走默认 custom-block div。签名沿用 markdown-it-container。
       openRenderer: c.raw
         ? (tokens, idx, options, env, self) => {
-            const [start, end] = tokens[idx].map;
-            const raw = (env.rawSourceLines ?? []).slice(start + 1, end).join('\n');
-            env.__rawContent = unwrapRawContent(raw);
+            const sourceLines = env.rawSourceLines;
+            if (!sourceLines) {
+              throw new Error('raw 容器需要 renderMarkdown 注入 env.rawSourceLines，直接调用 md.render 时无法取到原文');
+            }
+            const map = tokens[idx].map;
+            if (!Array.isArray(map)) {
+              throw new Error(`raw 容器缺少 token.map，无法定位 "::: ${c.type}" 的原文行`);
+            }
+            const [start, end] = map;
+            const raw = sourceLines.slice(start + 1, end).join('\n');
+            env.rawContent = unwrapRawContent(raw);
             for (let i = idx + 1; i < tokens.length; i += 1) {
               const token = tokens[i];
               if (token.type === `container_${c.type}_close`) break;

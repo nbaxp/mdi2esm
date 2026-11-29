@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { buildOutline, createConfig, createMarkdownComponent, renderMarkdown } from '../src/index.js';
+import { buildOutline, createConfig, createMarkdownComponent, md, renderMarkdown } from '../src/index.js';
 import { escapeInvalidInterpolations, resolvePath } from '../src/render.js';
 import { RENDER_CASES } from './fixtures/render-cases.js';
 
@@ -71,7 +71,7 @@ const rawDemoConfig = createConfig({
         type: 'raw-demo',
         raw: true,
         openRenderer: (_tokens, _idx, _options, env) =>
-          `<app-demo>\n<textarea v-pre>\n${env.__rawContent}\n</textarea>\n`,
+          `<app-demo>\n<textarea v-pre>\n${env.rawContent}\n</textarea>\n`,
         closeRenderer: () => '</app-demo>\n',
       },
     ],
@@ -101,6 +101,34 @@ test('配置：raw 容器自动剥掉外层围栏，prettier 可正常格式化�
   const { html } = await renderMarkdown(source, { config: rawDemoConfig });
   assert.match(html, /<textarea v-pre>\nconst a = 1;\n\nconst b = 2;\n<\/textarea>/);
   assert.doesNotMatch(html, /```|<p>/);
+});
+
+test('配置：raw 容器剥围栏时保留围栏内的首尾空行', async () => {
+  const source = ['::: raw-demo', '', `${fence}js`, '', 'const a = 1;', '', fence, '', ':::'].join('\n');
+  const { html } = await renderMarkdown(source, { config: rawDemoConfig });
+  assert.match(html, /<textarea v-pre>\n\nconst a = 1;\n\n<\/textarea>/);
+});
+
+test('配置：同页多个 raw 容器各自取到自己的原文', async () => {
+  const source = ['::: raw-demo', 'const a = 1;', ':::', '', '::: raw-demo', 'const b = 2;', ':::'].join('\n');
+  const { html } = await renderMarkdown(source, { config: rawDemoConfig });
+  const blocks = html.match(/<textarea v-pre>[\s\S]*?<\/textarea>/g) ?? [];
+  assert.equal(blocks.length, 2);
+  assert.match(blocks[0], /const a = 1;/);
+  assert.doesNotMatch(blocks[0], /const b = 2;/);
+  assert.match(blocks[1], /const b = 2;/);
+});
+
+test('配置：raw 容器内围栏中以冒号开头的行最终不被掩码污染', async () => {
+  const source = ['::: raw-demo', '', `${fence}yaml`, 'a: 1', fence, '', ':::'].join('\n');
+  const { html } = await renderMarkdown(source, { config: rawDemoConfig });
+  assert.match(html, /a: 1/);
+  assert.doesNotMatch(html, /\uE000/);
+});
+
+test('配置：raw 容器缺少原文上下文时显式报错', async () => {
+  await renderMarkdown('::: raw-demo\nconst a = 1;\n:::', { config: rawDemoConfig });
+  assert.throws(() => md.render('::: raw-demo\nconst a = 1;\n:::', {}), /rawSourceLines/);
 });
 
 test('resolvePath：处理 ./ 与 ../', () => {
@@ -240,4 +268,48 @@ test('渲染期的 rebase：marker 不输出，被包含文件的相对链接按
   assert.equal(html.includes('@include-end'), false);
   assert.match(html, /href="\/guide\/parts\/next"/);
   assert.match(html, /href="\/other"/);
+});
+
+test('自定义块标签：属性跨行且 > 独占行时整块保留，不转义', async () => {
+  const src = `<app-playground
+  :component="Fake"
+  tag="x"
+>
+  <app-child v-bind="values" />
+</app-playground>`;
+  const { html } = await renderMarkdown(src);
+  assert.ok(!html.includes('&lt;app-playground'), html);
+  assert.match(html, /<app-playground[\s\S]*<app-child[\s\S]*<\/app-playground>/);
+});
+
+test('自定义块标签：块内空行不截断', async () => {
+  const src = `<app-playground :component="Fake">
+  <el-button @click="x">打开</el-button>
+
+  <app-dialog v-if="x">内容</app-dialog>
+</app-playground>`;
+  const { html } = await renderMarkdown(src);
+  assert.ok(!html.includes('&lt;app-dialog'), html);
+  assert.match(html, /<app-dialog v-if="x">内容<\/app-dialog>/);
+});
+
+test('自定义块标签：> 与末个属性同行时结构干净（不包 <p>）', async () => {
+  const src = `<app-playground
+  :component="Fake"
+  tag="x">
+  <app-child />
+</app-playground>`;
+  const { html } = await renderMarkdown(src);
+  assert.ok(!html.includes('&lt;app-playground'), html);
+  assert.ok(!/^<p>\s*<app-playground/.test(html), html);
+});
+
+test('自定义行内标签仍走行内解析，不被当成块', async () => {
+  const { html } = await renderMarkdown('文字 <app-inline :x="y">hi</app-inline> 结束');
+  assert.match(html, /^<p>文字 <app-inline[^>]*>hi<\/app-inline> 结束<\/p>/);
+});
+
+test('标准 HTML 块标签（div）不受自定义规则影响', async () => {
+  const { html } = await renderMarkdown('<div\n  id="x"\n>\n  hi\n</div>');
+  assert.match(html, /^<div/);
 });
