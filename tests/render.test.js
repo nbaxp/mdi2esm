@@ -46,6 +46,24 @@ test('配置：自定义容器与内置容器冲突时报错', async () => {
   await assert.rejects(() => renderMarkdown('正文', { config }), /与内置容器冲突/);
 });
 
+test('配置：自定义容器可覆写 openRenderer/closeRenderer，内部 textarea 空行原样保留', async () => {
+  const config = createConfig({
+    markdown: {
+      container: [
+        {
+          type: 'app-demo',
+          openRenderer: () => '<app-demo>\n',
+          closeRenderer: () => '</app-demo>\n',
+        },
+      ],
+    },
+  });
+  const source = '::: app-demo\n<textarea v-pre>\nconst a = 1;\n\nconst b = 2;\n</textarea>\n:::';
+  const { html } = await renderMarkdown(source, { config });
+  assert.match(html, /<app-demo>\s*<textarea v-pre>\s*const a = 1;\n\nconst b = 2;\n<\/textarea>\s*<\/app-demo>/);
+  assert.doesNotMatch(html, /custom-block/);
+});
+
 test('resolvePath：处理 ./ 与 ../', () => {
   assert.equal(resolvePath('guide/', './a.md'), 'guide/a.md');
   assert.equal(resolvePath('guide/parts/', '../a.md'), 'guide/a.md');

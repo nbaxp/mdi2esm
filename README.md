@@ -74,7 +74,13 @@ import { VPBadge } from './vp-badge.js'; // 宿主自己写的 <Badge>
 
 const config = createConfig({
   mermaidDriver: 'pele', // 默认值；切原生渲染改成 'mermaid'
-  markdown: { container: [{ type: 'demo', title: '自定义容器' }] },
+  markdown: {
+    container: [
+      { type: 'demo', title: '自定义容器' },
+      // 可选：覆写开闭标签渲染，把容器变成宿主自己的组件（签名同 markdown-it-container）
+      // { type: 'app-demo', openRenderer: () => '<app-demo>\n', closeRenderer: () => '</app-demo>\n' },
+    ],
+  },
 });
 
 // 1. 取源文本：库只吃字符串，跟构建工具无关——fetch、接口返回、textarea 内容都行

@@ -732,21 +732,25 @@ export function ensureCustomContainers(config) {
     registeredCustomContainers.add(c.type);
     md.use(container, {
       name: c.type,
-      openRenderer: (tokens, idx, options, env, self) => {
-        const token = tokens[idx];
-        const info = token.info.trim().slice(c.type.length).trim();
-        const noTitle = attrPop(token, 'no-title') !== null;
-        token.attrJoin('class', `${c.type} custom-block`);
-        const renderedAttrs = self.renderAttrs(token).trim();
-        const titleHtml = md.renderInline(info || c.title || c.defaultTitle || c.type, {
-          ...env,
-          footnotes: undefined,
-        });
-        if (noTitle) return `<div ${renderedAttrs}>\n`;
-        const titleClass = info || c.title ? 'custom-block-title' : 'custom-block-title custom-block-title-default';
-        return `<div ${renderedAttrs}><p class="${titleClass}">${titleHtml}</p>\n`;
-      },
-      closeRenderer: () => '</div>\n',
+      // 宿主可完全接管开闭标签的渲染（如把容器渲染成自定义组件标签）；
+      // 未传时走默认 custom-block div。签名沿用 markdown-it-container。
+      openRenderer:
+        c.openRenderer ??
+        ((tokens, idx, options, env, self) => {
+          const token = tokens[idx];
+          const info = token.info.trim().slice(c.type.length).trim();
+          const noTitle = attrPop(token, 'no-title') !== null;
+          token.attrJoin('class', `${c.type} custom-block`);
+          const renderedAttrs = self.renderAttrs(token).trim();
+          const titleHtml = md.renderInline(info || c.title || c.defaultTitle || c.type, {
+            ...env,
+            footnotes: undefined,
+          });
+          if (noTitle) return `<div ${renderedAttrs}>\n`;
+          const titleClass = info || c.title ? 'custom-block-title' : 'custom-block-title custom-block-title-default';
+          return `<div ${renderedAttrs}><p class="${titleClass}">${titleHtml}</p>\n`;
+        }),
+      closeRenderer: c.closeRenderer ?? (() => '</div>\n'),
     });
   }
 }
