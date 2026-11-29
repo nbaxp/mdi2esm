@@ -730,26 +730,43 @@ export function ensureCustomContainers(config) {
     }
     if (registeredCustomContainers.has(c.type)) continue;
     registeredCustomContainers.add(c.type);
+    const defaultOpen = (tokens, idx, options, env, self) => {
+      const token = tokens[idx];
+      const info = token.info.trim().slice(c.type.length).trim();
+      const noTitle = attrPop(token, 'no-title') !== null;
+      token.attrJoin('class', `${c.type} custom-block`);
+      const renderedAttrs = self.renderAttrs(token).trim();
+      const titleHtml = md.renderInline(info || c.title || c.defaultTitle || c.type, {
+        ...env,
+        footnotes: undefined,
+      });
+      if (noTitle) return `<div ${renderedAttrs}>\n`;
+      const titleClass = info || c.title ? 'custom-block-title' : 'custom-block-title custom-block-title-default';
+      return `<div ${renderedAttrs}><p class="${titleClass}">${titleHtml}</p>\n`;
+    };
+
+    // raw：容器内按未解析原文处理。取 token.map 覆盖的源行交给宿主 renderer（env.__rawContent），
+    // 并清空已解析出的内部 token，避免原文被转义后又重复输出一遍。
+    const openRenderer = c.openRenderer ?? defaultOpen;
     md.use(container, {
       name: c.type,
       // 宿主可完全接管开闭标签的渲染（如把容器渲染成自定义组件标签）；
       // 未传时走默认 custom-block div。签名沿用 markdown-it-container。
-      openRenderer:
-        c.openRenderer ??
-        ((tokens, idx, options, env, self) => {
-          const token = tokens[idx];
-          const info = token.info.trim().slice(c.type.length).trim();
-          const noTitle = attrPop(token, 'no-title') !== null;
-          token.attrJoin('class', `${c.type} custom-block`);
-          const renderedAttrs = self.renderAttrs(token).trim();
-          const titleHtml = md.renderInline(info || c.title || c.defaultTitle || c.type, {
-            ...env,
-            footnotes: undefined,
-          });
-          if (noTitle) return `<div ${renderedAttrs}>\n`;
-          const titleClass = info || c.title ? 'custom-block-title' : 'custom-block-title custom-block-title-default';
-          return `<div ${renderedAttrs}><p class="${titleClass}">${titleHtml}</p>\n`;
-        }),
+      openRenderer: c.raw
+        ? (tokens, idx, options, env, self) => {
+            const [start, end] = tokens[idx].map;
+            env.__rawContent = (env.rawSourceLines ?? []).slice(start + 1, end).join('\n');
+            for (let i = idx + 1; i < tokens.length; i += 1) {
+              const token = tokens[i];
+              if (token.type === `container_${c.type}_close`) break;
+              token.type = 'text';
+              token.content = '';
+              if (token.children) token.children = [];
+              token.hidden = true;
+            }
+            return openRenderer(tokens, idx, options, env, self);
+          }
+        : openRenderer,
       closeRenderer: c.closeRenderer ?? (() => '</div>\n'),
     });
   }

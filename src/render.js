@@ -111,6 +111,8 @@ export async function renderMarkdown(body, { dir = '', config, lineMap } = {}) {
   const env = createRenderEnv(config, { dir });
   // lineMap：body 每行对应的原文行号（1-based），供 headings.line 还原
   if (lineMap) env.lineMap = lineMap;
+  // raw 容器从 env 取未解析的原文行（按 token.map 定位）；env 每次渲染新建，不会跨页串味
+  env.rawSourceLines = body.split('\n');
   ensureCustomContainers(env.config);
   ensureSyntaxPlugins(env.config);
   const html = md.render(maskFenceMarkers(body).replace(IMAGE_SIZE_PRE, '$1=$2)'), env);

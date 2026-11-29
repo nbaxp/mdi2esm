@@ -64,6 +64,37 @@ test('配置：自定义容器可覆写 openRenderer/closeRenderer，内部 text
   assert.doesNotMatch(html, /custom-block/);
 });
 
+test('配置：raw 容器把原文交给 openRenderer，作者无需写 textarea', async () => {
+  const config = createConfig({
+    markdown: {
+      container: [
+        {
+          type: 'raw-demo',
+          raw: true,
+          openRenderer: (_tokens, _idx, _options, env) =>
+            `<app-demo>\n<textarea v-pre>\n${env.__rawContent}\n</textarea>\n`,
+          closeRenderer: () => '</app-demo>\n',
+        },
+      ],
+    },
+  });
+  const source = [
+    '::: raw-demo',
+    'import { ref } from "vue";',
+    '',
+    'export default { template: `<b>{{ n }}</b>` };',
+    ':::',
+  ].join('\n');
+  const { html } = await renderMarkdown(source, { config });
+  // 原文完整、无 HTML 转义、无 <p> 包裹、无重复输出
+  assert.match(
+    html,
+    /<textarea v-pre>\nimport \{ ref \} from "vue";\n\nexport default \{ template: `<b>\{\{ n \}\}<\/b>` \};/,
+  );
+  assert.doesNotMatch(html, /&quot;|&lt;p&gt;|<p>/);
+  assert.equal((html.match(/import \{ ref \}/g) ?? []).length, 1);
+});
+
 test('resolvePath：处理 ./ 与 ../', () => {
   assert.equal(resolvePath('guide/', './a.md'), 'guide/a.md');
   assert.equal(resolvePath('guide/parts/', '../a.md'), 'guide/a.md');
