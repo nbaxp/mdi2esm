@@ -161,11 +161,13 @@ export function createPathResolver(options = {}) {
   // §3 公式 1：md 源文件。宿主据此 fetch 当前文档。
   const sourceUrl = () => join(cfg.routerBase, cfg.docStaticPath, ctx.lang, ctx.docFilePath + '.md');
 
-  // 库内 fetch（<<< / @include / 地图 GeoJSON）：静态资源统一走 docStaticPath；外链原样。
+  // 库内 fetch（<<< / @include / 地图 GeoJSON）：相对资源走 docStaticPath；外链原样。
   // file 是由 source-expander 基于逻辑 sourcePath（不含 lang）算出的站点相对路径。
+  // spec 以 / 开头是站点公共资源，与 §5 公共资源同一规则：只加 routerBase。
   const resolveResource = ({ file, spec }) => {
     const target = spec ?? file;
     if (isExternal(target)) return target;
+    if (spec?.startsWith('/')) return join(cfg.routerBase, spec);
     return join(cfg.routerBase, cfg.docStaticPath, file);
   };
 

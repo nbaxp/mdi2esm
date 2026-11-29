@@ -78,7 +78,7 @@ URL 的**拼装规则**交给 `config.adapters` 的六个函数（`src/config.js
 
 关键约束：**`base` 不作为字段出现在 config 上**，而是"编译"进 adapters——避免 `<base>`、config、适配器之间出现多个真相来源。默认实现只表达通用形态（`.md` 剥除），路由语义由宿主覆写决定。
 
-文档站走另一条路径：宿主传 `createConfig({ paths })` 时，`createPathAdapters(paths)` 用 `src/paths.js` 的 `createPathResolver` 统一实现 [PATH-REDESIGN-v8.md](./PATH-REDESIGN-v8.md) 的四条公式与 §5 分类——`toHref` / `toSrc` 都收敛到 `resolver.resolve`，`resolveResource`（库内 fetch 走 `docStaticPath`）与 `toScriptImport`（脚本 import 只加 `routerBase`）也由同一 resolver 提供。`paths` 作为字段保留在 config 上供宿主自省；`fetcher` / `scriptContext` 与 base 模式共用，未传 `paths` 时仍走 `createBaseAdapters(base)`，两种模式互斥且都允许 `adapters` 定点覆写。
+文档站走另一条路径：宿主传 `createConfig({ paths })` 时，`createPathAdapters(paths)` 用 `src/paths.js` 的 `createPathResolver` 统一实现 [PATH-REDESIGN-v8.md](./PATH-REDESIGN-v8.md) 的四条公式与 §5 分类——`toHref` / `toSrc` 都收敛到 `resolver.resolve`，`resolveResource`（库内 fetch：相对走 `docStaticPath`，根绝对走 `routerBase`）与 `toScriptImport`（脚本 import 只加 `routerBase`）也由同一 resolver 提供。`paths` 作为字段保留在 config 上供宿主自省；`fetcher` / `scriptContext` 与 base 模式共用，未传 `paths` 时仍走 `createBaseAdapters(base)`，两种模式互斥且都允许 `adapters` 定点覆写。
 
 adapters 只接收路径/上下文字段（见上表），不接收每次渲染的 `env`；若宿主规则依赖 frontmatter 或路由状态，在覆写函数内用闭包捕获（或从 `scriptContext` 取 frontmatter/params）。`configFingerprint`（单例冲突告警）只比对影响装配/渲染的静态字段；`adapters` / `base` / `include.base` 属于每次调用可按页传入的字段，不进指纹，同一进程不同 base 的多站点不会误告警。
 

@@ -185,7 +185,9 @@ createConfig({
 // ./intro.md → /help/guide/intro；./img/a.png → /app/content/guide/img/a.png；/img/logo.png → /app/img/logo.png
 ```
 
-`lang` 同时是 URL 段和 md 物理目录名，默认语言也有独立目录；`omitDefaultLang` 只影响路由，不影响 md 目录。`.md` 结尾（相对或根绝对）一律是文档链接，其余相对 URL 是文档资源、绝对 URL 是公共资源；文档目录链接保留尾斜杠。库内 fetch（`<<<` / `@include` / 地图 GeoJSON）走 `resolveResource`，与文档资源同走 `docStaticPath` 且不带 `lang`；`<script setup>` 的 import 经 `toScriptImport` 只加 `routerBase`。
+`lang` 同时是 URL 段和 md 物理目录名，默认语言也有独立目录；`omitDefaultLang` 只影响路由，不影响 md 目录。`.md` 结尾（相对或根绝对）一律是文档链接，其余相对 URL 是文档资源、绝对 URL 是公共资源；文档目录链接保留尾斜杠。
+
+库内 fetch（`<<<` / `@include` / 地图 GeoJSON）走 `resolveResource`，是独立于上一条的规则：相对路径按文档资源处理，拼 `docStaticPath` 且不带 `lang`；根绝对路径（如 `/assets/x.json`）按公共资源处理，只加 `routerBase`；外链原样返回。`@/` 前缀剥掉后按文档静态根（`docStaticPath`）拼接，不是站点根。`<script setup>` 的 import 经 `toScriptImport` 只加 `routerBase`。
 
 ### base 模型（默认）
 

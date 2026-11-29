@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 
+import { createPathAdapters } from '../src/index.js';
 import { clearSourceCache, expandSource } from '../src/source-expander.js';
 
 const FILES = new Map([
@@ -123,6 +124,26 @@ test('adapters.fetcher / resolveResource 接管 fetch 与 URL 拼装', async () 
     adapters: { fetcher, resolveResource },
   });
   assert.deepEqual(urls, ['/virtual/snippets/demo.js']);
+});
+
+test('paths 模式：<<< 根绝对路径按站点公共资源解析，@/ 仍走 docStaticPath', async () => {
+  clearSourceCache();
+  const urls = [];
+  const adapters = {
+    ...createPathAdapters({
+      routerBase: '/app/',
+      docsRouterPath: '/help',
+      docStaticPath: '/content',
+      lang: 'zh-CN',
+      routeFullPath: '/help/guide/',
+    }),
+    fetcher: async (url) => {
+      urls.push(String(url));
+      return { ok: true, status: 200, text: async () => 'const x = 1;\n' };
+    },
+  };
+  await expandSource('<<< /assets/demo/a.json\n\n<<< @/snippets/b.js', 'guide/page.md', { adapters });
+  assert.deepEqual(urls, ['/app/assets/demo/a.json', '/app/content/snippets/b.js']);
 });
 
 test('空 base 使用站点根绝对 URL，不发相对 fetch', async () => {

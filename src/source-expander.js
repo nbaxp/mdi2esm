@@ -57,7 +57,8 @@ function warn(ctx, message) {
 
 const dirOf = (file) => file.slice(0, file.lastIndexOf('/') + 1);
 
-// @/ 指向站点根，其余按当前文件的物理目录解析；最终 URL 由统一资源解析器产出。
+// @/ 指向文档静态根（docStaticPath），其余按当前文件的物理目录解析；
+// 裸根绝对路径（/ 开头）不经过 @ 分支，由解析器按站点公共资源处理。
 function resolveTarget(spec, currentFile, ctx) {
   let file;
   if (isExternal(spec)) file = spec;

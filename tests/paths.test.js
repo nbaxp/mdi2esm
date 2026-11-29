@@ -166,6 +166,19 @@ test('resolveResource：库内静态资源走 docStaticPath，外链原样', () 
   assert.equal(r.resolveResource({ file: '', spec: 'https://x.com/a.json' }), 'https://x.com/a.json');
 });
 
+test('resolveResource：根绝对路径是站点公共资源，只加 routerBase', () => {
+  const r = createPathResolver({ ...BASE, lang: 'zh-CN', routeFullPath: '/help/guide/' });
+  // 与 §5 公共资源同规则（resolve 的绝对分支）
+  assert.equal(
+    r.resolveResource({ file: 'assets/demo/map/china.geo.json', spec: '/assets/demo/map/china.geo.json' }),
+    '/app/assets/demo/map/china.geo.json',
+  );
+  assert.equal(r.resolveResource({ file: 'assets/x.json', spec: '/assets/x.json' }), r.resolve('/assets/x.json'));
+  // @/ 别名与相对 spec 仍走文档树，不被误判为公共资源
+  assert.equal(r.resolveResource({ file: 'snippets/a.ts', spec: '@/snippets/a.ts' }), '/app/content/snippets/a.ts');
+  assert.equal(r.resolveResource({ file: 'guide/a.json', spec: './a.json' }), '/app/content/guide/a.json');
+});
+
 test('toScriptImport：相对/绝对加 routerBase，裸包名原样', () => {
   const r = createPathResolver({ ...BASE, lang: 'zh-CN', routeFullPath: '/help/guide/' });
   assert.equal(r.toScriptImport({ spec: './h.js', resolved: 'guide/h.js' }), '/app/guide/h.js');

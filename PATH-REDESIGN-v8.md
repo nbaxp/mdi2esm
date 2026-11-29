@@ -73,7 +73,7 @@ query 与 hash 不参与分类和规范化，转换后原样保留；不得解�
 
 除 §5 的 md 内 URL 转换外，解析器还提供两个专用函数，供渲染层的 `config.adapters` 使用：
 
-- `resolveResource({ file, spec })`：`<<<` / `@include` / 地图 GeoJSON 等库内 fetch。目标取 `spec ?? file`；外链时原样返回该目标，否则拼接 `join(routerBase, docStaticPath, file)`。`file` 是 source-expander 基于不含 `lang` 的逻辑路径算出的站点相对路径，因此库内资源与文档资源同源、共享、不带 `lang`；`spec` 只决定外链判定与外链返回值，不参与本地 URL 拼接。
+- `resolveResource({ file, spec })`：`<<<` / `@include` / 地图 GeoJSON 等库内 fetch。目标取 `spec ?? file`；外链时原样返回该目标；`spec` 为根绝对路径（`/` 开头）时按 §5 公共资源处理，返回 `join(routerBase, spec)`；其余拼接 `join(routerBase, docStaticPath, file)`。`file` 是 source-expander 基于不含 `lang` 的逻辑路径算出的站点相对路径，因此相对引用的库内资源与文档资源同源、共享、不带 `lang`。`@/` 前缀在 source-expander 中剥掉后按 `file` 拼接，指向文档静态根。
 - `toScriptImport({ spec, resolved })`：`<script setup>` 中 import 说明符绝对化（Blob 模块没有相对基准）。外链原样返回；`./` / `../` 开头的相对说明符用已按当前目录归一的 `resolved`，与 `/` 开头的绝对说明符一样只加 `routerBase`，不叠加 `docsRouterPath` / `docStaticPath` / `lang`；裸包名原样交给 importmap。
 
 两者经 `createPathAdapters(paths)` 暴露为 `config.adapters.resolveResource` / `config.adapters.toScriptImport`；`fetcher` 与 `scriptContext` 保持 base 模式不变。`createConfig({ paths })` 存在时走本模型，否则维持 base 模式，两种模式都允许 `adapters` 定点覆写。
