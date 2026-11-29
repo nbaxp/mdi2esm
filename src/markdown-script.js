@@ -1,7 +1,7 @@
 // <script>/<script setup> 处理：import 提升到模块顶层，经 Blob URL 动态 import 执行。
 // <script setup>：body 包在 setup 内保证每实例独立状态，绑定返回给模板；
 // 普通 <script>：整个模块体原样保留（import + export default 选项对象），默认导出并入文档组件。
-// 相对 specifier 与 setup 上下文注入由 config.adapters 提供，渲染层不含宿主路径规则。
+// 相对 specifier 由 config.adapters 提供，渲染层不含宿主路径规则。
 import { createConfig } from './config.js';
 import { resolvePath } from './render.js';
 
@@ -42,11 +42,12 @@ function hoistImports(code, dir, config) {
   return { importLines: importLines.join('\n'), body, bindings };
 }
 
+const isSetupScript = (script) => /\bsetup\b/.test(script.attrs);
+
 // 普通 <script>：模块体原样（作者自己写 export default），仅提升 import
-export function buildScriptModuleSource(scripts, dir, config = createConfig()) {
-  const plain = scripts.filter((item) => !/\bsetup\b/.test(item.attrs));
-  if (plain.length === 0) return null;
-  const { importLines, body } = hoistImports(plain.map((item) => item.content).join('\n'), dir, config);
+export function buildScriptModuleSource(script, dir, config = createConfig()) {
+  if (!script || isSetupScript(script)) return null;
+  const { importLines, body } = hoistImports(script.content, dir, config);
   // 只有 import、没有其它语句时也要保留，副作用 import 不能丢
   const source = `${importLines}\n${body}`.trim();
   return source || null;
@@ -65,35 +66,28 @@ async function importModuleSource(moduleSource, onError) {
   }
 }
 
-export async function createScriptModule(scripts, dir, config = createConfig()) {
-  const module = await importModuleSource(buildScriptModuleSource(scripts, dir, config), (err) =>
+export async function createScriptModule(script, dir, config = createConfig()) {
+  const module = await importModuleSource(buildScriptModuleSource(script, dir, config), (err) =>
     console.warn('[markdown-it] <script> 执行失败，忽略该脚本：', err),
   );
   return module?.default ?? null;
 }
 
-// <script setup>：拼成真 ESM（import 留模块顶层）经 Blob URL 动态加载，
-// frontmatter / params 由 config.adapters.scriptContext 注入 setup 作用域
-export function buildSetupModuleSource(scripts, dir, frontmatter, params, config = createConfig()) {
-  const setup = scripts.filter((item) => /\bsetup\b/.test(item.attrs));
-  if (setup.length === 0) return null;
-  const { importLines, body, bindings } = hoistImports(setup.map((item) => item.content).join('\n'), dir, config);
-  const ctx = config.adapters.scriptContext({ frontmatter, params });
-  const injected =
-    `const frontmatter = ${JSON.stringify(ctx.frontmatter ?? {})};\n` +
-    `const params = ${JSON.stringify(ctx.params ?? {})};\n`;
-
+// <script setup>：拼成真 ESM（import 留模块顶层）经 Blob URL 动态加载
+export function buildSetupModuleSource(script, dir, config = createConfig()) {
+  if (!script || !isSetupScript(script)) return null;
+  const { importLines, body, bindings } = hoistImports(script.content, dir, config);
   const declared = [...body.matchAll(/\b(?:const|let|var|function|class)\s+([A-Za-z_$][\w$]*)/g)].map((m) => m[1]);
   const exposed = [...new Set([...bindings, ...declared])];
   return `${importLines}
 export function setup() {
-${injected}${body}
+${body}
 return { ${exposed.map((n) => `${n}: ${n}`).join(', ')} };
 }`;
 }
 
-export async function createSetup(scripts, dir, frontmatter, params, config = createConfig()) {
-  const module = await importModuleSource(buildSetupModuleSource(scripts, dir, frontmatter, params, config), (err) =>
+export async function createSetup(script, dir, config = createConfig()) {
+  const module = await importModuleSource(buildSetupModuleSource(script, dir, config), (err) =>
     console.warn('[markdown-it] <script setup> 执行失败，已降级为无脚本渲染：', err),
   );
   return module?.setup ?? null;

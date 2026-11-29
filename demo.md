@@ -2029,7 +2029,6 @@ export default {
 - **只应在可信源启用**：`<script>` / `<script setup>` 会执行作者代码；不可信内容请设 `createConfig({ markdown: { scripts: false } })`（不提取也不执行），或宿主前置剥离。
 - **CSP**：脚本模块经 `blob:` URL 动态 `import()` 执行，需要 `script-src blob:`；`createMarkdownComponent` 的运行时模板编译与插值检测需要 `unsafe-eval`，严格 CSP 下会失败/降级。
 - **import 支持**：仅行首单行 `import ... from '...'` 与 side-effect `import '...'`；多行 import、`import type`、动态 `import()`、`import.meta` 不被改写（相对说明符在 Blob 模块中会失败）。复杂脚本建议宿主预处理器处理。
-- **params 非响应式**：`params` / `frontmatter` 在组件创建时注入，之后变化不会更新，需要重建组件。
 
 ### 行内图标短码
 

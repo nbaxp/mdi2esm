@@ -89,13 +89,12 @@ export function createBaseAdapters(base = '/') {
     // 库内 fetch（<<< / @include / 地图 GeoJSON）走这里，宿主可统一接管审计、认证、缓存
     resolveResource: createResourceResolver(prefix),
     fetcher: defaultFetcher,
-    scriptContext: ({ frontmatter, params }) => ({ frontmatter: frontmatter ?? {}, params: params ?? {} }),
   };
 }
 
 // v8 路径模型适配器：宿主传 paths 时，URL 解析改走 PATH-REDESIGN-v8.md 的四条公式。
 // toHref/toSrc 都收敛到 resolver.resolve（§5 分类），toScriptImport/resolveResource 走
-// resolver 的对应规则；fetcher / scriptContext 与 base 模式保持一致。
+// resolver 的对应规则；fetcher 与 base 模式保持一致。
 export function createPathAdapters(paths) {
   const resolver = createPathResolver(paths);
   return {
@@ -104,7 +103,6 @@ export function createPathAdapters(paths) {
     toScriptImport: (ctx) => resolver.toScriptImport(ctx),
     resolveResource: (ctx) => resolver.resolveResource(ctx),
     fetcher: defaultFetcher,
-    scriptContext: ({ frontmatter, params }) => ({ frontmatter: frontmatter ?? {}, params: params ?? {} }),
   };
 }
 

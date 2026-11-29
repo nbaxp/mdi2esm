@@ -36,11 +36,11 @@ test('块提取：scripts=false 时不剥离 <script>（留正文，不执行）
   const kept = extractTopLevelBlocks('<script setup>\nconst a = 1;\n</script>\n\n正文', {
     extractScripts: false,
   });
-  assert.equal(kept.scripts.length, 0);
+  assert.equal(kept.script, null);
   assert.match(kept.body, /<script setup>/);
 
   const taken = extractTopLevelBlocks('<script setup>\nconst a = 1;\n</script>\n\n正文');
-  assert.equal(taken.scripts.length, 1);
+  assert.ok(taken.script);
   assert.doesNotMatch(taken.body, /<script setup>/);
 });
 

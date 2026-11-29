@@ -16,7 +16,7 @@ A markdown-it wrapper with common plugins integrated. It renders Markdown into V
 - **Iconify 动态图标**：md 里写 `:prefix-icon-name:` 短码即渲染成 `<Icon icon="prefix:name">`，图标数据由宿主的 Iconify 仓库提供，包内不内置图标集。
 - **PrismJS 替代 Shiki**：代码高亮改用 Prism 核心 + 常用语言，构建期内联进产物、同步渲染，宿主无需安装高亮库。
 - **Pele 驱动 Mermaid**：`mermaidDriver` 默认 `'pele'`，可切回原生 `'mermaid'`；两者都是可选 peer，按需动态加载。
-- **md 里写 Vue**：单份 md 可含一个顶层 `<script setup>` 或 `<script>`，在浏览器运行时编译成 Vue 组件，相对 `import` 提升为浏览器原生 ESM，frontmatter / `params` 注入作用域；解析失败降级为纯 HTML 渲染。
+- **md 里写 Vue**：单份 md 可含一个顶层 `<script setup>` 或 `<script>`，正文 HTML 交给 Vue 运行时编译器，script 部分拼成浏览器原生 ESM 执行，合成文档组件；script 执行失败时正文仍按纯 HTML 渲染。
 - **自定义元素按块级解析**：行首的带连字符标签（如 `<app-playground>`）在闭合标签独占行尾时整块按原文输出，属性跨行、块内空行都不再被拆成段落；围栏与行内代码里的同名标签不计入闭合判定，自闭合标签与闭合后仍有正文的写法保持原来的行内解析。
 
 产物大小（`npm run build` 实测，KiB 按 1024 字节折算）：
@@ -104,7 +104,7 @@ const outline = buildOutline(headings);
 createApp({ render: () => h(component) }).mount(document.getElementById('content'));
 ```
 
-`createMarkdownComponent(source, dir, config, { frontmatter, params })` 的入参都是纯数据：`dir` 是相对链接、相对 `import` 的基准目录；返回 `{ component, headings }`。文本变化后的重编译与并发时序也由调用方决定——demo 在 `index.html` 里就是 `await createMarkdownComponent(...)` 后替换视图组件，并用递增序号丢弃过期结果。
+`createMarkdownComponent(source, dir, config, { frontmatter })` 的入参都是纯数据：`dir` 是相对链接、相对 `import` 的基准目录；返回 `{ component, headings }`。`frontmatter` 会挂到组件实例，供模板里的 `{{ $frontmatter.xxx }}` 使用。文本变化后的重编译与并发时序也由调用方决定——demo 在 `index.html` 里就是 `await createMarkdownComponent(...)` 后替换视图组件，并用递增序号丢弃过期结果。
 
 只要 HTML 字符串、不需要 Vue 组件时，用上面第一节的 `renderMarkdown`——两者的区别只在于要不要把结果挂成组件。
 
@@ -210,7 +210,7 @@ createConfig(); // ./guide/a.md → /guide/a
 createConfig({ base: '/docs/' }); // ./guide/a.md → /docs/guide/a
 ```
 
-`base` 不会出现在配置对象上（`paths` 模式另见上节）——`createConfig` 内部把它编成 `adapters`（`toHref` / `toSrc` / `toScriptImport` / `resolveResource` / `fetcher` / `scriptContext`），渲染层与库内 fetch 都只读 `config.adapters`，不会出现两个真相来源。`markdown.include.base` 未显式指定时继承同一个 `base`。需要非标准规则（比如把 `index.md` 归一成目录、把图片改写到 `/public`）时，覆写对应那一个函数即可，其余仍按 `base` 生成：
+`base` 不会出现在配置对象上（`paths` 模式另见上节）——`createConfig` 内部把它编成 `adapters`（`toHref` / `toSrc` / `toScriptImport` / `resolveResource` / `fetcher`），渲染层与库内 fetch 都只读 `config.adapters`，不会出现两个真相来源。`markdown.include.base` 未显式指定时继承同一个 `base`。需要非标准规则（比如把 `index.md` 归一成目录、把图片改写到 `/public`）时，覆写对应那一个函数即可，其余仍按 `base` 生成：
 
 ```js
 createConfig({

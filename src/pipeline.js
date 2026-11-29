@@ -33,7 +33,7 @@ export function extractTopLevelBlocks(raw, { extractScripts = true } = {}) {
   const body = [];
   // lineMap[i]：body 第 i 行在 raw 中的行号（1-based），供 headings 还原原文行号
   const lineMap = [];
-  const scripts = [];
+  let script = null;
   const styles = [];
   let fence = null;
   const readBlock = (from, closeRe) => {
@@ -62,10 +62,10 @@ export function extractTopLevelBlocks(raw, { extractScripts = true } = {}) {
       continue;
     }
     // 只认第一个 <script>：其后正文里的 <script> 是文档内容，不剥离
-    const script = extractScripts && scripts.length === 0 && /^<script([^>]*)>/.exec(line);
-    if (script) {
+    const scriptMatch = extractScripts && !script && /^<script([^>]*)>/.exec(line);
+    if (scriptMatch) {
       const block = readBlock(i, /^<\/script>/);
-      scripts.push({ attrs: script[1], content: block.content });
+      script = { attrs: scriptMatch[1], content: block.content };
       i = block.end;
       continue;
     }
@@ -79,7 +79,7 @@ export function extractTopLevelBlocks(raw, { extractScripts = true } = {}) {
     body.push(line);
     lineMap.push(i + 1);
   }
-  return { body: body.join('\n'), scripts, styles, lineMap };
+  return { body: body.join('\n'), script, styles, lineMap };
 }
 
 /**
@@ -107,11 +107,10 @@ function mergeScriptOptions(options, def) {
  * @param {object} config 渲染配置（由宿主壳经 createConfig 构造）
  * @param {object} [options]
  * @param {object} [options.frontmatter] 宿主已解析的 frontmatter（优先于内置解析）
- * @param {object} [options.params] 页面参数，供 <script setup> 使用
  * @param {string} [options.sourcePath] 当前文件相对站点根的物理路径；提供时在渲染前展开 <<< / @include
  * @returns {Promise<object|null>} 组件定义；空正文返回 null
  */
-export async function createMarkdownComponent(source, dir, config, { frontmatter, params, sourcePath } = {}) {
+export async function createMarkdownComponent(source, dir, config, { frontmatter, sourcePath } = {}) {
   assertConfigCompatible(config);
   // 浏览器端 <<< / @include 展开：仅当宿主给出 sourcePath 时启用（默认行为不变）。
   // 展开在 frontmatter 解析之前完成，stripFrontmatter 由 expandSource 内部负责。
@@ -126,7 +125,7 @@ export async function createMarkdownComponent(source, dir, config, { frontmatter
   const parsed = parse(source);
   const data = frontmatter ?? parsed.data;
   // markdown.scripts === false：不提取也不执行 <script>（严格模式），第一个 <script> 留在正文
-  const { body, scripts, styles, lineMap } = extractTopLevelBlocks(parsed.body, {
+  const { body, script, styles, lineMap } = extractTopLevelBlocks(parsed.body, {
     extractScripts: config?.markdown?.scripts !== false,
   });
   // markdown-it-emoji 不内置：装了就挂上（幂等），没装静默跳过，渲染结果不受影响
@@ -159,7 +158,7 @@ export async function createMarkdownComponent(source, dir, config, { frontmatter
   };
   // 普通 <script>：默认导出选项对象（components/data/methods…）并入组件，正文即可用其注册的组件标签
   try {
-    const def = await createScriptModule(scripts, dir, config);
+    const def = await createScriptModule(script, dir, config);
     if (def) mergeScriptOptions(options, def);
   } catch (err) {
     console.warn('[mdi2esm] <script> 选项合并失败：', err);
@@ -170,7 +169,7 @@ export async function createMarkdownComponent(source, dir, config, { frontmatter
   }
   // <script setup>：拼成 ESM 模块执行，导出的绑定可直接在正文模板里使用；失败降级为无脚本渲染
   try {
-    const setup = await createSetup(scripts, dir, data, params, config);
+    const setup = await createSetup(script, dir, config);
     if (setup) options.setup = setup;
   } catch (err) {
     console.warn('[mdi2esm] <script setup> 执行失败：', err);

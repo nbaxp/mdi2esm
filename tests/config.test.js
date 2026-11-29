@@ -10,9 +10,9 @@ import {
   DEFAULT_ADAPTERS,
   DEFAULT_CONFIG,
 } from '../src/config.js';
-import { buildScriptModuleSource, buildSetupModuleSource } from '../src/markdown-script.js';
+import { buildScriptModuleSource } from '../src/markdown-script.js';
 
-const ADAPTER_KEYS = ['toHref', 'toSrc', 'toScriptImport', 'resolveResource', 'fetcher', 'scriptContext'];
+const ADAPTER_KEYS = ['toHref', 'toSrc', 'toScriptImport', 'resolveResource', 'fetcher'];
 
 test('配置：schema 与默认预设', () => {
   assert.deepEqual(Object.keys(DEFAULT_ADAPTERS).sort(), [...ADAPTER_KEYS].sort());
@@ -79,24 +79,11 @@ test('适配器：toHref / toSrc', () => {
 
 test('脚本：相对导入按 config 适配器重写', () => {
   const source = buildScriptModuleSource(
-    [{ attrs: '', content: "import { x } from './helper.js';\nexport default { mounted: x };" }],
+    { attrs: '', content: "import { x } from './helper.js';\nexport default { mounted: x };" },
     'guide/',
     createConfig(),
   );
   assert.match(source, /import \{ x \} from '\/guide\/helper\.js';/);
-});
-
-test('脚本：scriptContext 注入 frontmatter / params', () => {
-  const source = buildSetupModuleSource(
-    [{ attrs: ' setup', content: 'const t = frontmatter.title;' }],
-    'guide/',
-    { title: 'T' },
-    {},
-    createConfig(),
-  );
-  assert.match(source, /const frontmatter = \{"title":"T"\};/);
-  assert.match(source, /const params = \{\};/);
-  assert.match(source, /return \{ t: t \};/);
 });
 
 test('适配器：base 编进 adapters，配置上不出现 base 字段', () => {

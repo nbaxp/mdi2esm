@@ -23,7 +23,7 @@
 - **渲染层**（本包）：Markdown → HTML/template → Vue 组件。只认通用语义（外链、锚点归一化、相对路径解析、图片尺寸、代码高亮、公式占位、图表占位、容器）。
 - **宿主壳**（mdoc 等）：路径前缀与路由规则、文案、主题、注入的组件（`Icon`）、可选依赖的供给。
 
-宿主壳是**主注入点**：站点级差异经 `createConfig(...)` 传入；页面级数据（`frontmatter` / `params`）和注入的 `Icon` 组件经 `createMarkdownComponent` 的最后一个参数传入；可选依赖（KaTeX / Mermaid / ECharts / medium-zoom 等）由宿主安装供给。渲染层只读 `config` / `env` 与这些注入，不猜宿主环境、不按目录推断语言、不写死任何路径。
+宿主壳是**主注入点**：站点级差异经 `createConfig(...)` 传入；页面级元数据 `frontmatter` 和注入的 `Icon` 组件经 `createMarkdownComponent` 的最后一个参数传入；可选依赖（KaTeX / Mermaid / ECharts / medium-zoom 等）由宿主安装供给。渲染层只读 `config` / `env` 与这些注入，不猜宿主环境、不按目录推断语言、不写死任何路径。
 
 ### 2.2 单例 markdown-it + 装配
 
@@ -70,7 +70,6 @@ URL 的**拼装规则**交给 `config.adapters` 的六个函数（`src/config.js
 | `toScriptImport`  | `{ spec, resolved }`       | `<script>` 相对说明符 → 绝对 URL                  |
 | `resolveResource` | `{ file, spec, kind }`     | `<<<` / `@include` / 地图 GeoJSON 的 fetch URL    |
 | `fetcher`         | `(url, init)`              | 所有库内静态资源 fetch（SSR / 认证 / 缓存可接管） |
-| `scriptContext`   | `{ frontmatter, params }`  | `<script setup>` 额外注入的上下文                 |
 
 `toHref` 只对 `.md` 去后缀；无扩展名路径（如 `/api/users`）与 `.html` 保持原样，路由语义完全交给宿主覆写。`resolveResource` 的 `kind` 取 `source` / `map`，宿主可按来源分流。`fetcher` 失败时 snippet/include 的缓存项会被清除，允许重试。
 
@@ -78,9 +77,9 @@ URL 的**拼装规则**交给 `config.adapters` 的六个函数（`src/config.js
 
 关键约束：**`base` 不作为字段出现在 config 上**，而是"编译"进 adapters——避免 `<base>`、config、适配器之间出现多个真相来源。默认实现只表达通用形态（`.md` 剥除），路由语义由宿主覆写决定。
 
-文档站走另一条路径：宿主传 `createConfig({ paths })` 时，`createPathAdapters(paths)` 用 `src/paths.js` 的 `createPathResolver` 统一实现 [PATH-REDESIGN-v8.md](./PATH-REDESIGN-v8.md) 的四条公式与 §5 分类——`toHref` / `toSrc` 都收敛到 `resolver.resolve`，`resolveResource`（库内 fetch：相对走 `docStaticPath`，根绝对走 `routerBase`）与 `toScriptImport`（脚本 import 只加 `routerBase`）也由同一 resolver 提供。`paths` 作为字段保留在 config 上供宿主自省；`fetcher` / `scriptContext` 与 base 模式共用，未传 `paths` 时仍走 `createBaseAdapters(base)`，两种模式互斥且都允许 `adapters` 定点覆写。
+文档站走另一条路径：宿主传 `createConfig({ paths })` 时，`createPathAdapters(paths)` 用 `src/paths.js` 的 `createPathResolver` 统一实现 [PATH-REDESIGN-v8.md](./PATH-REDESIGN-v8.md) 的四条公式与 §5 分类——`toHref` / `toSrc` 都收敛到 `resolver.resolve`，`resolveResource`（库内 fetch：相对走 `docStaticPath`，根绝对走 `routerBase`）与 `toScriptImport`（脚本 import 只加 `routerBase`）也由同一 resolver 提供。`paths` 作为字段保留在 config 上供宿主自省；`fetcher` 与 base 模式共用，未传 `paths` 时仍走 `createBaseAdapters(base)`，两种模式互斥且都允许 `adapters` 定点覆写。
 
-adapters 只接收路径/上下文字段（见上表），不接收每次渲染的 `env`；若宿主规则依赖 frontmatter 或路由状态，在覆写函数内用闭包捕获（或从 `scriptContext` 取 frontmatter/params）。`configFingerprint`（单例冲突告警）只比对影响装配/渲染的静态字段；`adapters` / `base` / `include.base` 属于每次调用可按页传入的字段，不进指纹，同一进程不同 base 的多站点不会误告警。
+adapters 只接收路径字段（见上表），不接收每次渲染的 `env`；若宿主规则依赖 frontmatter 或路由状态，在覆写函数内用闭包捕获。`configFingerprint`（单例冲突告警）只比对影响装配/渲染的静态字段；`adapters` / `base` / `include.base` 属于每次调用可按页传入的字段，不进指纹，同一进程不同 base 的多站点不会误告警。
 
 ### 2.5 脚本：`<script setup>` 与 `<script>`
 
@@ -89,7 +88,7 @@ adapters 只接收路径/上下文字段（见上表），不接收每次渲染�
 - **只支持一个顶层 `<script>`**：`<script setup>` 与普通 `<script>` 互斥（看第一个是哪种），不能并存；第二个及以后的 `<script>` 视为正文内容（`html: true` 下作为原始 HTML 输出，浏览器不执行 `<script>` 标签）。
 - **`<script setup>`**：`hoistImports` 把 `import` 提到模块顶层，相对说明符经 `toScriptImport` 变成**绝对 URL**（Blob URL 无相对基准，这是硬约束）；随后拼出 `export function setup() { ... return { bindings } }`，用 `URL.createObjectURL(new Blob([source]))` 动态 `import()`，取出 `setup` 作为组件的 `setup`。
 - **普通 `<script>`**：默认导出（选项对象）并入组件选项，`mounted` 与管线 mounted 链式合并；`render/template` 视为 markdown 正文忽略。
-- **数据注入**：`frontmatter` 挂到实例（`beforeCreate` 设 `$frontmatter`），并经 `scriptContext` 注入 setup 作用域；`params` 仅经 `scriptContext` 注入 setup 闭包常量，不作为组件 props 暴露（见 §3.6）。
+- **数据注入**：`frontmatter` 挂到实例（`beforeCreate` 设 `$frontmatter`），供模板读取；不向 `<script setup>` 注入任何上下文常量。
 - **失败降级**：脚本执行/解析失败时 `console.warn` 并降级为无脚本渲染，不影响正文。
 
 ### 2.6 可选依赖与惰性加载
@@ -158,7 +157,7 @@ adapters 只接收路径/上下文字段（见上表），不接收每次渲染�
 - `DEFAULT_PATHS` → v8 十项默认值
 - `joinPath(...segments)` → v8 路径拼接（模块内名为 `join`）
 - `renderMarkdown(body, { dir, config })` → `{ html, headings }`（**不等待 emoji 挂载**：首次渲染可能少 emoji，实时预览场景需先 `await ensureMarkdownReady()`；`createMarkdownComponent` 已内置该等待）
-- `createMarkdownComponent(source, dir, config, { frontmatter, params })` → `{ component, headings }`（渲染前会 `await ensureMarkdownReady()`）
+- `createMarkdownComponent(source, dir, config, { frontmatter })` → `{ component, headings }`（渲染前会 `await ensureMarkdownReady()`）
 - `buildOutline(headings)` → 目录树
 - `highlightBlock(props)` → 独立代码块组件
 - `ensureMarkdownReady()` → `Promise<void>`（挂载可选的 markdown-it-emoji，幂等）
@@ -207,7 +206,6 @@ adapters 只接收路径/上下文字段（见上表），不接收每次渲染�
 - **插值检测受 CSP 影响**：`escapeInvalidInterpolations` 用 `new Function` 判断表达式合法性，`unsafe-eval` 受限时会把合法插值也转义成字面量。
 - **重写只覆盖 markdown 语法**：`html: true` 下裸 HTML 会渲染，但其中的 `<a>` / `<img>` 不参与 `link_rewrite`——子路径/嵌套部署时裸 HTML 里的相对链接不会加 `base` 前缀，需宿主改写或避免使用（见 README 部署路径章节）。
 - **音视频 src 不做协议白名单**：`!video[]()` / `!audio[]()` 与图片同策略——相对路径按 `dir` 解析并经 `toSrc`，`http(s)` / `mailto:` / `#` / `data:` 原样保留；`javascript:` 等既非协议直过也非相对路径的写法会按相对路径拼接（不会作为脚本执行）。产物是原生 `<video>` / `<audio>`，无独立组件、无加载失败降级。
-- **`params` 不是组件 props**：只注入 `<script setup>` 作用域（`const params = ...`），模板要直接用需经 setup 返回；`params` / `frontmatter` 在组件创建时注入，之后变化不会更新，宿主需重建组件。
 - **heading id 无命名空间**：anchor 的 slug 由标题文本生成，多份 md 同页可能出现重复锚点；库不做前缀/命名空间（`md` 单例，slugify 全局固定）。
 - **错误边界**：frontmatter 解析失败按无 frontmatter 处理；`md.render` 异常向上抛（宿主可捕获）；`<script>` 解析/执行失败降级为无脚本渲染（warn）；KaTeX / Mermaid / ECharts / medium-zoom 加载失败分别按原始文本 / 源码占位 / 源码占位 / 不放大降级（ECharts 另在 option 解析/执行失败或 `setOption` 抛错时显示源码 + 错误信息）。
 - **时间线描述是独立子文档**：节点描述用副本 `env`（重置 `headings` / `tocCounters` / `tocNumbersBySlug`）递归渲染，节点内标题不进主文档目录、不影响编号；但节点内若再写 `:::timeline` 会递归解析，**无深度护栏**（对比 `vue-style-runtime` 的 `depth > 32` 上限）：恶意或意外的深层嵌套可致调用栈溢出，属已知健壮性缺口，当前按输入可信假设接受。未闭合的 `:::timeline` 不渲染为时间线，按普通段落输出。
