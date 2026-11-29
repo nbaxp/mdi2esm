@@ -17,6 +17,7 @@ A markdown-it wrapper with common plugins integrated. It renders Markdown into V
 - **PrismJS 替代 Shiki**：代码高亮改用 Prism 核心 + 常用语言，构建期内联进产物、同步渲染，宿主无需安装高亮库。
 - **Pele 驱动 Mermaid**：`mermaidDriver` 默认 `'pele'`，可切回原生 `'mermaid'`；两者都是可选 peer，按需动态加载。
 - **md 里写 Vue**：单份 md 可含一个顶层 `<script setup>` 或 `<script>`，在浏览器运行时编译成 Vue 组件，相对 `import` 提升为浏览器原生 ESM，frontmatter / `params` 注入作用域；解析失败降级为纯 HTML 渲染。
+- **自定义元素按块级解析**：行首的带连字符标签（如 `<app-playground>`）在闭合标签独占行尾时整块按原文输出，属性跨行、块内空行都不再被拆成段落；围栏与行内代码里的同名标签不计入闭合判定，自闭合标签与闭合后仍有正文的写法保持原来的行内解析。
 
 产物大小（`npm run build` 实测，KiB 按 1024 字节折算）：
 
@@ -83,7 +84,7 @@ const config = createConfig({
       // 适合让作者只写代码、由宿主包进 <textarea v-pre> 之类的取码容器。
       // 作者通常用标准三反引号围栏包住代码，prettier 能正常格式化；库取原文时自动剥掉围栏，
       // 裸代码写法也兼容。raw 仅支持 renderMarkdown 链路；直接调用 md.render 时需自行设置 env.rawSourceLines。
-      // { type: 'demo', raw: true, openRenderer: (_t,_i,_o,env) => `<app-demo><textarea v-pre>\n${env.__rawContent}\n</textarea>\n`, closeRenderer: () => '</app-demo>\n' },
+      // { type: 'demo', raw: true, openRenderer: (_t,_i,_o,env) => `<app-demo><textarea v-pre>\n${env.rawContent}\n</textarea>\n`, closeRenderer: () => '</app-demo>\n' },
     ],
   },
 });

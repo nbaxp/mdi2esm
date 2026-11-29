@@ -27,6 +27,8 @@ md.linkify.set({ fuzzyLink: false });
 // 这里在 html_block 之前挂一条规则：行首是自定义元素且能找到配对闭合标签时，整块按原文输出，
 // 属性换行与块内空行都不再截断。标准 HTML 标签（div/p/...）仍交回内置 html_block 处理。
 const CUSTOM_BLOCK_TAG_RE = /^ {0,3}<([a-zA-Z][\w-]*-[\w-]+)\b/;
+const BLOCK_FENCE_RE = /^\s{0,3}(`{3,}|~{3,})(.*)$/;
+const stripInlineCode = (text) => text.replace(/`+[^`]*`+/g, '');
 
 function customComponentBlockRule(state, startLine, endLine, silent) {
   const start = state.bMarks[startLine] + state.tShift[startLine];
@@ -34,16 +36,65 @@ function customComponentBlockRule(state, startLine, endLine, silent) {
   const match = CUSTOM_BLOCK_TAG_RE.exec(head);
   if (!match) return false;
   const tag = match[1];
-  const closeRe = new RegExp(`</${tag}\\s*>`);
+
+  // 开标签的 `>` 可能跨行；自闭合标签没有内容块，交回默认解析。
+  let openEndLine = startLine;
+  let gt = -1;
+  for (; openEndLine < endLine; openEndLine += 1) {
+    const text = state.src.slice(state.bMarks[openEndLine], state.eMarks[openEndLine]);
+    gt = text.indexOf('>');
+    if (gt !== -1) break;
+  }
+  if (gt === -1) return false;
+  const openTag = state.src.slice(start, state.bMarks[openEndLine] + gt + 1).trimEnd();
+  if (openTag.endsWith('/>')) return false;
+
+  // 从开标签结束处开始做深度计数；开标签本身已计入，取最外层闭合行。
+  // 围栏代码与行内代码中的同名标签不计入。
+  const openRe = new RegExp(`<${tag}(?=[\\s/>])`, 'g');
+  const closeRe = new RegExp(`</${tag}\\s*>`, 'g');
+  const openTagEnd = state.bMarks[openEndLine] + gt + 1;
+  let depth = 1;
   let closeLine = -1;
-  for (let line = startLine; line < endLine; line += 1) {
-    const text = state.src.slice(state.bMarks[line], state.eMarks[line]);
-    if (closeRe.test(text)) {
-      closeLine = line;
-      break;
+
+  const tail = stripInlineCode(state.src.slice(openTagEnd, state.eMarks[openEndLine]));
+  depth += (tail.match(openRe) ?? []).length - (tail.match(closeRe) ?? []).length;
+  if (depth <= 0) closeLine = openEndLine;
+
+  let fence = null;
+  for (let line = openEndLine + 1; closeLine === -1 && line < endLine; line += 1) {
+    const raw = state.src.slice(state.bMarks[line], state.eMarks[line]);
+    const fenceMatch = BLOCK_FENCE_RE.exec(raw);
+    if (fence) {
+      if (
+        fenceMatch &&
+        fenceMatch[1][0] === fence.char &&
+        fenceMatch[1].length >= fence.length &&
+        fenceMatch[2].trim() === ''
+      ) {
+        fence = null;
+      }
+      continue;
     }
+    if (fenceMatch) {
+      fence = { char: fenceMatch[1][0], length: fenceMatch[1].length };
+      continue;
+    }
+    const text = stripInlineCode(raw);
+    depth += (text.match(openRe) ?? []).length;
+    depth -= (text.match(closeRe) ?? []).length;
+    if (depth <= 0) closeLine = line;
   }
   if (closeLine === -1) return false;
+
+  // 闭合标签后还有正文时按行内用法处理，保留段落与 markdown 行内语法。
+  const closeText = stripInlineCode(state.src.slice(state.bMarks[closeLine], state.eMarks[closeLine]));
+  closeRe.lastIndex = 0;
+  let lastEnd = -1;
+  let closeMatch;
+  while ((closeMatch = closeRe.exec(closeText))) lastEnd = closeMatch.index + closeMatch[0].length;
+  if (lastEnd === -1 || closeText.slice(lastEnd).trim()) return false;
+
   if (silent) return true;
 
   const open = state.push('html_block', '', 0);

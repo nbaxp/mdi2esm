@@ -313,3 +313,29 @@ test('标准 HTML 块标签（div）不受自定义规则影响', async () => {
   const { html } = await renderMarkdown('<div\n  id="x"\n>\n  hi\n</div>');
   assert.match(html, /^<div/);
 });
+
+test('自定义块标签：同名嵌套按最外层闭合，后续 markdown 正常解析', async () => {
+  const src = ['<app-tree>', '  <app-tree>child</app-tree>', '</app-tree>', '', '后续 **加粗**'].join('\n');
+  const { html } = await renderMarkdown(src);
+  assert.match(html, /<app-tree>\s*<app-tree>child<\/app-tree>\s*<\/app-tree>/);
+  assert.match(html, /<strong>加粗<\/strong>/);
+});
+
+test('自定义块标签：围栏代码里的同名闭合标签不参与判定', async () => {
+  const src = ['<app-demo>', `${fence}html`, '<app-demo>inner</app-demo>', fence, '</app-demo>', '', '后文'].join('\n');
+  const { html } = await renderMarkdown(src);
+  assert.ok(html.includes(`${fence}html`), html);
+  assert.ok(html.includes('<app-demo>inner</app-demo>'), html);
+  assert.match(html, /<p>后文<\/p>/);
+});
+
+test('自定义块标签：自闭合标签仍走行内解析', async () => {
+  const { html } = await renderMarkdown('<app-demo\n  :x="1"\n/>');
+  assert.ok(!/^<app-demo[\s\S]*<\/app-demo>/.test(html), html);
+  assert.ok(html.includes('&lt;app-demo') || html.includes('<p>'), html);
+});
+
+test('自定义块标签：同行闭合后仍有正文时按行内解析', async () => {
+  const { html } = await renderMarkdown('<app-inline>hi</app-inline> 后面 **加粗**');
+  assert.match(html, /^<p><app-inline>hi<\/app-inline> 后面 <strong>加粗<\/strong><\/p>/);
+});
