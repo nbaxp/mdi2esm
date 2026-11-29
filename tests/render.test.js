@@ -64,20 +64,21 @@ test('配置：自定义容器可覆写 openRenderer/closeRenderer，内部 text
   assert.doesNotMatch(html, /custom-block/);
 });
 
+const rawDemoConfig = createConfig({
+  markdown: {
+    container: [
+      {
+        type: 'raw-demo',
+        raw: true,
+        openRenderer: (_tokens, _idx, _options, env) =>
+          `<app-demo>\n<textarea v-pre>\n${env.__rawContent}\n</textarea>\n`,
+        closeRenderer: () => '</app-demo>\n',
+      },
+    ],
+  },
+});
+
 test('配置：raw 容器把原文交给 openRenderer，作者无需写 textarea', async () => {
-  const config = createConfig({
-    markdown: {
-      container: [
-        {
-          type: 'raw-demo',
-          raw: true,
-          openRenderer: (_tokens, _idx, _options, env) =>
-            `<app-demo>\n<textarea v-pre>\n${env.__rawContent}\n</textarea>\n`,
-          closeRenderer: () => '</app-demo>\n',
-        },
-      ],
-    },
-  });
   const source = [
     '::: raw-demo',
     'import { ref } from "vue";',
@@ -85,7 +86,7 @@ test('配置：raw 容器把原文交给 openRenderer，作者无需写 textarea
     'export default { template: `<b>{{ n }}</b>` };',
     ':::',
   ].join('\n');
-  const { html } = await renderMarkdown(source, { config });
+  const { html } = await renderMarkdown(source, { config: rawDemoConfig });
   // 原文完整、无 HTML 转义、无 <p> 包裹、无重复输出
   assert.match(
     html,
@@ -93,6 +94,13 @@ test('配置：raw 容器把原文交给 openRenderer，作者无需写 textarea
   );
   assert.doesNotMatch(html, /&quot;|&lt;p&gt;|<p>/);
   assert.equal((html.match(/import \{ ref \}/g) ?? []).length, 1);
+});
+
+test('配置：raw 容器自动剥掉外层围栏，prettier 可正常格式化内部代码', async () => {
+  const source = ['::: raw-demo', '', `${fence}js`, 'const a = 1;', '', 'const b = 2;', fence, '', ':::'].join('\n');
+  const { html } = await renderMarkdown(source, { config: rawDemoConfig });
+  assert.match(html, /<textarea v-pre>\nconst a = 1;\n\nconst b = 2;\n<\/textarea>/);
+  assert.doesNotMatch(html, /```|<p>/);
 });
 
 test('resolvePath：处理 ./ 与 ../', () => {

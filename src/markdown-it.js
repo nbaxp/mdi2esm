@@ -723,6 +723,21 @@ export function ensureSyntaxPlugins(config) {
 // 自定义容器：名字必须在 parse 前注册，故由 renderMarkdown 在首次渲染前用当前 config 注册（幂等）
 const registeredCustomContainers = new Set();
 
+// raw 容器剥掉可选的外层围栏：作者用标准 ``` 代码块包住演示代码时，prettier 能正常
+// 格式化内部的 JS；库取围栏内原文交给宿主，裸代码写法仍然兼容。
+function unwrapRawContent(text) {
+  const lines = text.split('\n');
+  while (lines.length && !lines[0].trim()) lines.shift();
+  while (lines.length && !lines[lines.length - 1].trim()) lines.pop();
+  if (lines.length < 2) return text;
+  const first = /^\s{0,3}(`{3,}|~{3,})(.*)$/.exec(lines[0]);
+  if (!first) return text;
+  const marker = first[1];
+  const closing = new RegExp(`^\\s{0,3}${marker[0]}{${marker.length},}\\s*$`);
+  if (!closing.test(lines[lines.length - 1])) return text;
+  return lines.slice(1, -1).join('\n');
+}
+
 export function ensureCustomContainers(config) {
   for (const c of config?.markdown?.container ?? []) {
     if (CONTAINER_NAMES.includes(c.type)) {
@@ -755,7 +770,8 @@ export function ensureCustomContainers(config) {
       openRenderer: c.raw
         ? (tokens, idx, options, env, self) => {
             const [start, end] = tokens[idx].map;
-            env.__rawContent = (env.rawSourceLines ?? []).slice(start + 1, end).join('\n');
+            const raw = (env.rawSourceLines ?? []).slice(start + 1, end).join('\n');
+            env.__rawContent = unwrapRawContent(raw);
             for (let i = idx + 1; i < tokens.length; i += 1) {
               const token = tokens[i];
               if (token.type === `container_${c.type}_close`) break;
